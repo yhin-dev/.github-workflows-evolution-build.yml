@@ -1,0 +1,120 @@
+
+name: Evolution Kernel - Build Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_branch:
+        description: "Kernel source branch"
+        required: true
+        default: "back-st21-layered-sched-stable"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Evolution Kernel for whyred
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout Kernel Source
+        uses: actions/checkout@v4
+        with:
+          repository: user-why-red/android_kernel_xiaomi_sdm660_419
+          ref: ${{ inputs.source_branch }}
+          fetch-depth: 1
+          path: kernel
+
+      - name: Install Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential cpio flex \
+            gcc-aarch64-linux-gnu \
+            gcc-arm-linux-gnueabi \
+            clang-11 lld-11 llvm-11 \
+            libssl-dev libelf-dev \
+            python3 python-is-python3 \
+            device-tree-compiler \
+            rsync zip unzip
+
+      - name: Check Compiler
+        run: |
+          clang-11 --version
+          ld.lld-11 --version
+          aarch64-linux-gnu-gcc --version
+
+      - name: Configure Kernel
+        working-directory: kernel
+        run: |
+          make O=out \
+            ARCH=arm64 \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CC=clang-11 \
+            LD=ld.lld-11 \
+            AR=llvm-ar-11 \
+            NM=llvm-nm-11 \
+            OBJCOPY=llvm-objcopy-11 \
+            OBJDUMP=llvm-objdump-11 \
+            STRIP=llvm-strip-11 \
+            vendor/whyred-perf_defconfig
+
+      - name: Check Kernel Configuration
+        working-directory: kernel
+        run: |
+          echo "===== EVOLUTION KERNEL CONFIG ====="
+          grep -E \
+            'CONFIG_ARM64=|CONFIG_ARCH_SDM660=|CONFIG_MODULES=|CONFIG_THERMAL=|CONFIG_CPU_FREQ=' \
+            out/.config || true
+
+      - name: Compile Kernel
+        working-directory: kernel
+        run: |
+          make -j2 O=out \
+            ARCH=arm64 \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CC=clang-11 \
+            LD=ld.lld-11 \
+            AR=llvm-ar-11 \
+            NM=llvm-nm-11 \
+            OBJCOPY=llvm-objcopy-11 \
+            OBJDUMP=llvm-objdump-11 \
+            STRIP=llvm-strip-11 \
+            LOCALVERSION=-evolution \
+            KBUILD_BUILD_USER=Evolution \
+            KBUILD_BUILD_HOST=GitHub \
+            Image.gz-dtb
+
+      - name: Collect Kernel Output
+        working-directory: kernel
+        run: |
+          mkdir -p ../Evolution-Kernel-Output
+
+          find out/arch/arm64/boot -maxdepth 1 -type f \
+            \( -name 'Image*' -o -name '*.dtb' \) \
+            -exec cp {} ../Evolution-Kernel-Output/ \;
+
+          if [ -z "$(ls -A ../Evolution-Kernel-Output)" ]; then
+            echo "No kernel image found!"
+            exit 1
+          fi
+
+          cp out/.config ../Evolution-Kernel-Output/kernel.config
+
+          echo "===== BUILD OUTPUT ====="
+          ls -lh ../Evolution-Kernel-Output
+
+      - name: Upload Kernel Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Evolution-Kernel-whyred-4.19-TEST
+          path: Evolution-Kernel-Output/
+          if-no-files-found: error
+          retention-days: 7
