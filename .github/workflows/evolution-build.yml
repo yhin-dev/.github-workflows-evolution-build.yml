@@ -669,12 +669,11 @@ jobs:
         if: success() && inputs.run_compile
         working-directory: kernel
         shell: bash
-        run: |
+        run: | 
           set -euo pipefail
           set +e
-          make -j"$(nproc --all)" O=out ARCH=arm64 CC=clang-14 LD=ld.lld-14 LLVM=1 \
-            CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-            Image.gz-dtb 2>&1 | tee "$REPORT/build.log"
+          make -j"$(nproc --all)" O=out ARCH=arm64 CC=clang-14 LD=ld.lld-14 LLVM=1 \            CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+          Image.gz-dtb 2>&1 | tee "$REPORT/build.log"
           BUILD_RC=${ ' }}PIPESTATUS[0]${{ ' }
           set -e
           echo "MAKE_EXIT_CODE=$BUILD_RC" | tee "$REPORT/compile-status.txt"
@@ -683,8 +682,8 @@ jobs:
           test -s "$IMAGE"
           gzip -t "$IMAGE"
           cp "$IMAGE" "$REPORT/Image.gz-dtb"
-          sha256sum "$REPORT/Image.gz-dtb" > "$REPORT/Image.gz-dtb.sha256"
-          echo 'IMAGE_GZ_DTB=PASS' | tee -a "$REPORT/compile-status.txt"
+          sha256sum "$REPORT/Image.gz-dtb" > "$REPORT/Image.gz-dtb.sha256"  
+         echo 'IMAGE_GZ_DTB=PASS' | tee -a "$REPORT/compile-status.txt"
 
       - name: Collect diagnostics
         if: always()
